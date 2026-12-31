@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>COBRA DV</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#101b33;color:#fff;font-family:system-ui,sans-serif}
+#app{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.tela{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:14px 24px;background:#0a1226;touch-action:pan-x pan-y}
+.tela>:first-child{margin-top:auto}.tela>:last-child{margin-bottom:auto}
+.oculto{display:none!important}
+h1{font-size:54px;font-weight:900;letter-spacing:3px;color:#8dff4a;text-shadow:0 4px 0 #2c7a12,0 0 30px #5dff2a88;flex-shrink:0}
+h2{font-size:28px;margin-bottom:8px}
+p{margin:6px 0;text-align:center;font-size:15px}
+button{border:0;border-radius:40px;padding:12px 36px;margin:5px;font-size:18px;font-weight:800;color:#fff;background:#3656a8;box-shadow:0 4px 0 #1c2f66;flex-shrink:0}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #1c2f66}
+.jogar{background:#4cc417;box-shadow:0 4px 0 #2c7a12;font-size:24px;padding:13px 70px}
+.linha{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+input{width:190px;padding:10px 16px;border-radius:30px;border:2px solid #5673c4;background:#0b1430;color:#fff;font-size:16px;text-align:center;user-select:text;-webkit-user-select:text}
+#skins{display:grid;grid-template-columns:repeat(4,130px);gap:10px;margin:8px}
+.skin{border-radius:16px;padding:10px 6px;margin:0;font-size:14px;background:#1d2c58}
+.skin i{display:block;height:20px;border-radius:12px;margin-bottom:6px}
+.skin.usando{outline:3px solid #8dff4a}
+#info,#rank{position:absolute;pointer-events:none;font-weight:800;font-size:15px;text-shadow:0 2px 3px #000}
+#info{left:max(14px,env(safe-area-inset-left));top:10px;line-height:1.5}
+#rank{right:14px;top:56px;text-align:right;font-size:12px!important;opacity:1}
+#sair{position:absolute;right:12px;top:8px;padding:7px 18px;font-size:14px}
+#joy{position:absolute;left:36px;bottom:24px;width:130px;height:130px;border-radius:50%;background:#2b3f78;border:3px solid #ffffff;touch-action:none}
+#pino{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#ffffff;pointer-events:none}
+#nitro{position:absolute;right:40px;bottom:30px;width:100px;height:100px;margin:0;padding:0;border-radius:50%;font-size:48px;background:#ff8a1f;box-shadow:0 5px 0 #a34f00;touch-action:none}
+#nitro.sem{filter:grayscale(1);opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="c"></canvas>
+
+<div id="hud" class="oculto">
+  <div id="info"></div>
+  <div id="rank"></div>
+  <button id="sair">Menu</button>
+  <div id="joy"><div id="pino"></div></div>
+  <button id="nitro" class="sem" aria-label="Nitro">➤</button>
+</div>
+
+<section id="menu" class="tela">
+  <h1>COBRA DV</h1>
+  <canvas id="mini" width="360" height="50" style="position:static;width:360px;height:50px;flex-shrink:0"></canvas>
+  <p id="saldo"></p>
+  <button class="jogar" id="jogar">JOGAR</button>
+  <button id="abrirSkins">SKINS</button>
+  <div class="linha">
+    <input id="codigo" placeholder="Código secreto" autocomplete="off" autocapitalize="off">
+    <button id="usar">Ativar</button>
+  </div>
+  <p id="aviso">Coma para encher o Nitro. Faça os inimigos baterem no seu corpo.</p>
+</section>
+
+<section id="loja" class="tela oculto">
+  <h2>Skins</h2>
+  <p id="saldo2"></p>
+  <div id="skins"></div>
+  <button id="voltar">Voltar</button>
+</section>
+
+<section id="fim" class="tela oculto">
+  <h2>Você bateu!</h2>
+  <p id="resultado"></p>
+  <button class="jogar" id="denovo">JOGAR DE NOVO</button>
+  <button id="irMenu">Menu</button>
+</section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SKINS=[['Verde','#5fe02b','#2f9e12',0],['Azul','#35b8ff','#1668c4',50],['Vermelha','#ff5252','#b3172b',100],['Amarela','#ffe14a','#d99a00',150],['Roxa','#b46bff','#6b24c9',250],['Rosa','#ff74c8','#c92c86',350],['Laranja e preta','#ff8a1f','#222222',500],['Arco-íris','rainbow','',1000]];
+const BASE={moedas:0,recorde:0,donas:[0],skin:0,infinito:false};
+let dados={...BASE};
+try{dados={...BASE,...JSON.parse(localStorage.getItem('cobradv'))}}catch(e){}
+const salvar=()=>{try{localStorage.setItem('cobradv',JSON.stringify({...dados,infinito:false}))}catch(e){}};
+dados.infinito=false;
+if(dados.usouCodigo){dados.moedas=4;dados.usouCodigo=false;salvar()}
+const moedasTxt=()=>dados.infinito?'∞':dados.moedas;
+
+/* Tela sempre horizontal: em retrato, gira o jogo */
+const cv=$('c'),g=cv.getContext('2d');
+let W,H,girado=false;
+function ajustar(){
+  girado=innerHeight>innerWidth;
+  W=girado?innerHeight:innerWidth;H=girado?innerWidth:innerHeight;
+  const a=$('app').style;
+  a.width=W+'px';a.height=H+'px';
+  a.transform=girado?`translateX(${innerWidth}px) rotate(90deg)`:'none';
+  const r=Math.min(devicePixelRatio||1,2);
+  cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);
+}
+addEventListener('resize',ajustar);ajustar();
+
+/* Tamanho do mapa e quantidade de minhocas: mude aqui */
+const R=9000,INIMIGOS=50,PERTO=6,COMIDA=10000,TAU=Math.PI*2;
+let cobras=[],comida=[],eu=null,rodando=false,abates=0,pontos=0,ganhas=0,nitroOn=false,alvo=0,antes=0;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ponto=(m=R-60)=>{const a=rnd(0,TAU),d=Math.sqrt(Math.random())*m;return{x:Math.cos(a)*d,y:Math.sin(a)*d}};
+const raio=s=>14+Math.min(12,s.massa/25);
+const novaComida=(p,v=1)=>comida.push({x:p.x,y:p.y,v,c:`hsl(${rnd(0,360)|0},95%,62%)`});
+
+function novaCobra(p,skin,massa){
+  const a=rnd(0,TAU),s={x:p.x,y:p.y,a,quer:a,skin,massa,pts:[],pensa:0,protecao:2,nitro:false};
+  for(let i=0;i<16;i++)s.pts.push({x:p.x-Math.cos(a)*i*7,y:p.y-Math.sin(a)*i*7});
+  return s;
+}
+function inimigo(){
+  let p;
+  do{p=ponto(R-200)}while(eu&&Math.hypot(p.x-eu.x,p.y-eu.y)<1800);
+  const s=novaCobra(p,1+(Math.random()*6|0),rnd(10,120));
+  s.nome=['Zeca','Bibi','Toxina','Faísca','Jiboia','Naja','Sucuri','Pipoca','Turbo'][Math.random()*9|0];
+  return s;
+}
+/* Mantém só algumas minhocas perto de você */
+function manterPerto(){
+  const dist=s=>Math.hypot(s.x-eu.x,s.y-eu.y);
+  let faltam=PERTO-cobras.filter(s=>s!==eu&&dist(s)<850).length;
+  for(const s of cobras){
+    if(faltam<=0)break;
+    if(s===eu||dist(s)<850)continue;
+    let x,y;do{const a=rnd(0,TAU),d=rnd(550,750);x=eu.x+Math.cos(a)*d;y=eu.y+Math.sin(a)*d}while(Math.hypot(x,y)>R-200);
+    const dx=x-s.x,dy=y-s.y;
+    s.x=x;s.y=y;for(const q of s.pts){q.x+=dx;q.y+=dy}
+    s.protecao=2;faltam--;
+  }
+}
+function iniciar(){
+  comida=[];for(let i=0;i<COMIDA;i++)novaComida(ponto());
+  eu=null;eu=novaCobra({x:0,y:0},dados.skin,0);eu.nome='Você';
+  cobras=[eu];for(let i=0;i<INIMIGOS;i++)cobras.push(inimigo());
+  manterPerto();
+  abates=pontos=ganhas=0;alvo=eu.a;nitroOn=false;rodando=true;
+  mostrar('hud');
+  try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}
+}
+
+function pensar(s){
+  let melhor=null,md=300;
+  for(const f of comida){if(Math.abs(f.x-s.x)>md||Math.abs(f.y-s.y)>md)continue;const d=Math.hypot(f.x-s.x,f.y-s.y);if(d<md){md=d;melhor=f}}
+  s.quer=melhor?Math.atan2(melhor.y-s.y,melhor.x-s.x):s.quer+rnd(-1,1);
+  for(const o of cobras){
+    if(o===s)continue;
+    for(let i=0;i<o.pts.length;i+=3){
+      const p=o.pts[i],d=Math.hypot(p.x-s.x,p.y-s.y);
+      const dif=Math.atan2(Math.sin(Math.atan2(p.y-s.y,p.x-s.x)-s.a),Math.cos(Math.atan2(p.y-s.y,p.x-s.x)-s.a));
+      if(d<90&&Math.abs(dif)<1.2){s.quer=s.a+(dif>0?-1.8:1.8);s.pensa=.25;return}
+    }
+  }
+  if(Math.hypot(s.x,s.y)>R-180)s.quer=Math.atan2(-s.y,-s.x);
+  s.pensa=rnd(.15,.45);
+}
+
+function mover(s,dt){
+  if(s===eu){
+    s.quer=alvo;
+    s.nitro=nitroOn&&(s.nitro?s.massa>0:s.massa>=10);
+    if(s.nitro)s.massa=Math.max(0,s.massa-7*dt);
+  }else if((s.pensa-=dt)<=0)pensar(s);
+  const dif=Math.atan2(Math.sin(s.quer-s.a),Math.cos(s.quer-s.a));
+  s.a+=Math.max(-4*dt,Math.min(4*dt,dif));
+  const v=s.nitro?290:s===eu?150:120;
+  s.x+=Math.cos(s.a)*v*dt;s.y+=Math.sin(s.a)*v*dt;
+  s.protecao-=dt;
+  const n=Math.min(180,16+(s.massa/2|0));
+  while(s.pts.length<n)s.pts.push({...s.pts[s.pts.length-1]});
+  s.pts.length=n;
+  s.pts[0]={x:s.x,y:s.y};
+  for(let i=1;i<n;i++){
+    const p=s.pts[i],q=s.pts[i-1],dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy);
+    if(d>7){p.x=q.x+dx/d*7;p.y=q.y+dy/d*7}
+  }
+  const r=raio(s);
+  for(let i=comida.length-1;i>=0;i--){
+    const f=comida[i];
+    if(Math.abs(f.x-s.x)>40||Math.abs(f.y-s.y)>40)continue;
+    if(Math.hypot(f.x-s.x,f.y-s.y)<r+10){
+      s.massa+=f.v;if(s===eu){pontos+=f.v;somComida()}
+      comida.splice(i,1);
+    }
+  }
+}
+
+function morreu(s){
+  if(Math.hypot(s.x,s.y)>R)return{parede:true};
+  if(s.protecao>0)return null;
+  for(const o of cobras){
+    if(o===s||o.morta)continue;
+    const lim=(raio(s)+raio(o))*.75;
+    for(let i=0;i<o.pts.length;i++){
+      if(Math.hypot(o.pts[i].x-s.x,o.pts[i].y-s.y)<lim){
+        if(i<2&&s.massa>o.massa)continue;
+        return{por:o};
+      }
+    }
+  }
+  return null;
+}
+
+function atualizar(dt){
+  for(const s of cobras)mover(s,dt);
+  for(const s of cobras){
+    const m=morreu(s);
+    if(!m)continue;
+    s.morta=true;
+    for(let i=0;i<s.pts.length;i+=3)novaComida({x:s.pts[i].x+rnd(-8,8),y:s.pts[i].y+rnd(-8,8)},3);
+    if(m.por===eu&&s!==eu){abates++;pontos+=50;if(!dados.infinito){ganhas+=25;dados.moedas+=25;salvar()}}
+  }
+  if(pontos>dados.recorde){dados.recorde=pontos;salvar()}
+  if(eu.morta){
+    rodando=false;nitroOn=false;
+    $('resultado').innerHTML=`Pontos: <b>${pontos}</b><br>Inimigos eliminados: ${abates}<br>Moedas ganhas: ${ganhas}<br>Recorde: ${dados.recorde}`;
+    mostrar('fim');return;
+  }
+  cobras=cobras.filter(s=>!s.morta);
+  while(cobras.length<INIMIGOS+1)cobras.push(inimigo());
+  manterPerto();
+  while(comida.length<COMIDA)novaComida(ponto());
+  if(comida.length>COMIDA+1000)comida.splice(0,comida.length-COMIDA-1000);
+}
+
+function circulo(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}
+function desenhar(){
+  const cx=eu?eu.x:0,cy=eu?eu.y:0,z=Math.min(1,H/450);
+  g.fillStyle='#101b33';g.fillRect(0,0,W,H);
+  g.save();g.translate(W/2,H/2);g.scale(z,z);g.translate(-cx,-cy);
+  const lw=W/z/2+60,lh=H/z/2+60;
+  g.strokeStyle='#ffffff10';g.lineWidth=2;g.beginPath();
+  for(let x=Math.floor((cx-lw)/60)*60;x<cx+lw;x+=60){g.moveTo(x,cy-lh);g.lineTo(x,cy+lh)}
+  for(let y=Math.floor((cy-lh)/60)*60;y<cy+lh;y+=60){g.moveTo(cx-lw,y);g.lineTo(cx+lw,y)}
+  g.stroke();
+  g.strokeStyle='#ff3b5c';g.lineWidth=14;g.beginPath();g.arc(0,0,R+8,0,TAU);g.stroke();
+  for(const f of comida)if(Math.abs(f.x-cx)<lw&&Math.abs(f.y-cy)<lh)circulo(f.x,f.y,3+f.v*1.3,f.c);
+  for(const s of cobras){
+    const k=SKINS[s.skin],r=raio(s);
+    g.globalAlpha=1;
+    for(let i=s.pts.length-1;i>=0;i--){
+      const p=s.pts[i];
+      if(Math.abs(p.x-cx)>lw||Math.abs(p.y-cy)>lh)continue;
+      const c=k[1]==='rainbow'?`hsl(${i*14%360},90%,58%)`:(i/3&1?k[2]:k[1]);
+      if(s.nitro&&i%4===0)circulo(p.x,p.y,r+5,'#ffffff30');
+      circulo(p.x,p.y+3,r+1.5,'#00000055');
+      circulo(p.x,p.y,r,c);
+      circulo(p.x,p.y,r*.68,'#ffffff18');
+      circulo(p.x-r*.2,p.y-r*.25,r*.32,'#ffffff38');
+    }
+    for(const l of[-1,1]){
+      const ex=s.x+Math.cos(s.a+l*.7)*r*.65,ey=s.y+Math.sin(s.a+l*.7)*r*.65;
+      circulo(ex,ey,r*.44,'#fff');circulo(ex+Math.cos(s.a)*r*.15,ey+Math.sin(s.a)*r*.15,r*.24,'#111');circulo(ex-1.5,ey-1.5,r*.08,'#fff');
+    }
+    g.fillStyle='#fff';g.font='bold 12px system-ui';g.textAlign='center';g.fillText(s.nome,s.x,s.y-r-8);
+    g.globalAlpha=1;
+  }
+  g.restore();
+}
+
+let relogio=0;
+function quadro(t){
+  const dt=Math.min(.04,(t-antes)/1000||0);antes=t;
+  if(rodando&&!document.hidden){
+    atualizar(dt);
+    if(rodando&&(relogio+=dt)>.15){
+      relogio=0;
+      $('info').innerHTML=`Moedas: ${moedasTxt()}<br>Pontos: ${pontos}<br>Recorde: ${dados.recorde}<br>Comida: ${Math.floor(eu.massa)} ${eu.massa>=10?'(Nitro pronto)':'(Nitro: junte 10)'}`;
+      $('rank').innerHTML=[...cobras].sort((a,b)=>b.massa-a.massa).slice(0,5).map((s,i)=>`${i+1}. ${s.nome} ${Math.floor(s.massa)}`).join('<br>');
+      $('nitro').classList.toggle('sem',!eu.nitro&&eu.massa<10);
+    }
+  }
+  desenhar();requestAnimationFrame(quadro);
+}
+
+/* Controles (aceitam dois dedos ao mesmo tempo) */
+const joy=$('joy'),pino=$('pino');
+let dedo=null;
+function joystick(e){
+  const b=joy.getBoundingClientRect();
+  let dx=e.clientX-(b.left+b.width/2),dy=e.clientY-(b.top+b.height/2);
+  if(girado)[dx,dy]=[dy,-dx];
+  const d=Math.hypot(dx,dy),k=d>45?45/d:1;
+  pino.style.transform=`translate(${dx*k}px,${dy*k}px)`;
+  if(d>8)alvo=Math.atan2(dy,dx);
+}
+joy.onpointerdown=e=>{dedo=e.pointerId;joy.setPointerCapture(dedo);joystick(e)};
+joy.onpointermove=e=>{if(e.pointerId===dedo)joystick(e)};
+joy.onpointerup=joy.onpointercancel=()=>{dedo=null;pino.style.transform=''};
+const nb=$('nitro');
+nb.onpointerdown=e=>{nb.setPointerCapture(e.pointerId);nitroOn=true};
+nb.onpointerup=nb.onpointercancel=nb.onlostpointercapture=()=>nitroOn=false;
+addEventListener('contextmenu',e=>e.preventDefault());
+/* Teclado, para testar no computador */
+addEventListener('keydown',e=>{
+  const d={ArrowRight:0,ArrowDown:Math.PI/2,ArrowLeft:Math.PI,ArrowUp:-Math.PI/2}[e.key];
+  if(d!==undefined)alvo=d;
+  if(e.code==='Space')nitroOn=true;
+});
+addEventListener('keyup',e=>{if(e.code==='Space')nitroOn=false});
+
+/* Menus e loja */
+function mostrar(id){
+  for(const t of['menu','loja','fim','hud'])$(t).classList.toggle('oculto',t!==id);
+  $('saldo').textContent=`Moedas: ${moedasTxt()}   |   Recorde: ${dados.recorde}`;
+  $('saldo2').textContent=`Moedas: ${moedasTxt()}`;
+}
+function loja(){
+  $('skins').innerHTML='';
+  SKINS.forEach((k,i)=>{
+    const b=document.createElement('button'),dona=dados.donas.includes(i);
+    b.className='skin'+(dados.skin===i?' usando':'');
+    const cor=k[1]==='rainbow'?'linear-gradient(90deg,red,orange,yellow,lime,cyan,violet)':`repeating-linear-gradient(90deg,${k[1]} 0 14px,${k[2]} 14px 28px)`;
+    b.innerHTML=`<i style="background:${cor}"></i>${k[0]}<br>${dados.skin===i?'Em uso':dona?'Usar':k[3]+' moedas'}`;
+    b.onclick=()=>{
+      if(!dona){
+        if(!dados.infinito){
+          if(dados.moedas<k[3]){$('saldo2').textContent=`Faltam ${k[3]-dados.moedas} moedas para ${k[0]}`;return}
+          dados.moedas-=k[3];
+        }
+        dados.donas.push(i);
+      }
+      dados.skin=i;salvar();loja();mostrar('loja');
+    };
+    $('skins').appendChild(b);
+  });
+}
+$('jogar').onclick=$('denovo').onclick=iniciar;
+$('abrirSkins').onclick=()=>{loja();mostrar('loja')};
+$('voltar').onclick=$('irMenu').onclick=()=>mostrar('menu');
+$('sair').onclick=()=>{rodando=false;nitroOn=false;mostrar('menu')};
+$('usar').onclick=()=>{
+  const ok=$('codigo').value.trim().toLowerCase().replace(/\s+/g,' ')==='davizin 011';
+  if(ok){dados.infinito=!dados.infinito;dados.usouCodigo=dados.infinito;if(!dados.infinito)dados.moedas=4;salvar();$('codigo').value=''}
+  $('codigo').blur();mostrar('menu');
+  $('aviso').textContent=!ok?'Código incorreto.':dados.infinito?'Código ativado: moedas infinitas!':'Código desativado: suas moedas voltaram para 4.';
+};
+mostrar('menu');
+requestAnimationFrame(quadro);
+</script>
+<script>
+/* Cobrinha do menu */
+const mg=$('mini').getContext('2d');
+function miniCobra(t){
+  requestAnimationFrame(miniCobra);
+  if($('menu').classList.contains('oculto'))return;
+  mg.clearRect(0,0,360,50);
+  const fase=(t/12)%440,ida=fase<220,cab=ida?70+fase:510-fase;
+  for(let i=15;i>=0;i--){
+    const x=cab+(ida?-i:i)*4,y=25+Math.sin(t/150-i*.6)*9;
+    mg.fillStyle=i%4<2?'#5fe02b':'#2f9e12';
+    mg.beginPath();mg.arc(x,y,11-i*.3,0,7);mg.fill();
+    if(!i)for(const l of[-5,5]){
+      mg.fillStyle='#fff';mg.beginPath();mg.arc(x+(ida?3:-3),y+l,4,0,7);mg.fill();
+      mg.fillStyle='#111';mg.beginPath();mg.arc(x+(ida?5:-5),y+l,2,0,7);mg.fill();
+    }
+  }
+}
+requestAnimationFrame(miniCobra);
+
+/* Musiquinha do menu (começa no primeiro toque) */
+let som=null,nota=0;
+const NOTAS=[523,659,784,659,880,784,659,587,523,587,659,784,587,0,523,0];
+const NOTAS_JOGO=[392,0,523,494,392,0,330,392,440,0,587,523,440,392,330,0];
+function ligarSom(){
+  try{if(!som)som=new(window.AudioContext||window.webkitAudioContext)();som.resume()}catch(e){}
+}
+let ultimoCome=0;
+function somComida(){
+  if(!som||som.state!=='running'||som.currentTime-ultimoCome<.06)return;
+  const o=som.createOscillator(),v=som.createGain(),t=ultimoCome=som.currentTime;
+  o.frequency.setValueAtTime(600,t);o.frequency.exponentialRampToValueAtTime(1300,t+.07);
+  v.gain.setValueAtTime(.15,t);v.gain.exponentialRampToValueAtTime(.001,t+.08);
+  o.connect(v);v.connect(som.destination);o.start(t);o.stop(t+.09);
+}
+addEventListener('pointerdown',ligarSom);
+addEventListener('click',ligarSom);
+setInterval(()=>{
+  if(!som||som.state!=='running'||document.hidden||!$('fim').classList.contains('oculto'))return;
+  const jogo=!$('hud').classList.contains('oculto'),lista=jogo?NOTAS_JOGO:NOTAS;
+  const f=lista[nota++%lista.length];if(!f)return;
+  const o=som.createOscillator(),v=som.createGain(),t=som.currentTime;
+  o.type=jogo?'sine':'triangle';o.frequency.value=f;
+  v.gain.setValueAtTime(jogo?.09:.12,t);v.gain.exponentialRampToValueAtTime(.001,t+.22);
+  o.connect(v);v.connect(som.destination);o.start(t);o.stop(t+.23);
+},240);
+</script>
+<script>
+/* ===== MODO ONLINE ===== */
+let ws=null,online=false;
+const atualizarOff=atualizar;
+atualizar=dt=>{
+  if(!online)return atualizarOff(dt);
+  for(const s of cobras){const x=Math.cos(s.a)*s.v*dt,y=Math.sin(s.a)*s.v*dt;s.x+=x;s.y+=y;for(const p of s.pts){p.x+=x;p.y+=y}}
+};
+const el=(tag,props,pai)=>{const e=Object.assign(document.createElement(tag),props);pai.appendChild(e);return e};
+const linha=el('div',{className:'linha'},$('menu'));
+const nome=el('input',{placeholder:'Seu nome',maxLength:14},linha);
+const end=el('input',{placeholder:'Endereço do servidor'},linha);
+const btn=el('button',{textContent:'ONLINE',className:'jogar'},linha);
+try{nome.value=localStorage.getItem('dvnome')||'';end.value=localStorage.getItem('dvend')||(location.protocol.startsWith('http')?location.host:'')}catch(e){}
+const manda=o=>ws&&ws.readyState===1&&ws.send(JSON.stringify(o));
+const painel=el('div',{className:'linha oculto'},$('hud'));
+painel.style.cssText='position:absolute;top:4px;left:25%;right:25%';
+const botao=(t,f)=>el('button',{textContent:t,onclick:f,style:'padding:6px 10px;font-size:12px;margin:0'},painel);
+botao('Imortal',()=>manda({t:'painel',acao:'imortal'}));
+botao('Velocidade',()=>manda({t:'painel',acao:'vel'}));
+botao('Matar todos',()=>manda({t:'painel',acao:'matar'}));
+botao('Liberar skins',()=>{dados.donas=SKINS.map((_,i)=>i);salvar()});
+const adm=el('button',{textContent:'Admin',style:'position:absolute;right:90px;top:8px;padding:7px 14px;font-size:14px'},$('hud'));
+adm.onclick=()=>{const s=el('input',{type:'password',placeholder:'Senha + Enter'},painel);s.onkeydown=e=>{if(e.key==='Enter'){manda({t:'admin',senha:s.value});s.remove()}};painel.classList.remove('oculto');s.focus()};
+function sairOnline(){online=false;if(ws){ws.onclose=null;ws.close();ws=null}painel.classList.add('oculto');adm.classList.add('oculto')}
+btn.onclick=()=>{
+  const h=end.value.trim().replace(/^\w+:\/\//,'').replace(/\/+$/,'');
+  if(!h){$('aviso').textContent='Digite o endereço do servidor.';return}
+  try{localStorage.setItem('dvnome',nome.value);localStorage.setItem('dvend',h)}catch(e){}
+  sairOnline();
+  const local=/^(localhost|192\.168\.|10\.)/.test(h);
+  ws=new WebSocket((local?'ws://':'wss://')+h);
+  $('aviso').textContent='Conectando...';
+  let abatesAntes=0;
+  ws.onopen=()=>manda({t:'entrar',nome:nome.value,skin:dados.skin});
+  ws.onclose=()=>{online=false;rodando=false;mostrar('menu');$('aviso').textContent='Sem conexão com o servidor.'};
+  ws.onmessage=ev=>{
+    const d=JSON.parse(ev.data);
+    if(d.t==='estado'){
+      cobras=d.cobras.map(([id,n,skin,massa,a,v,nitro,p])=>{const pts=[];for(let i=0;i<p.length;i+=2)pts.push({x:p[i],y:p[i+1]});return{id,nome:n,skin,massa,a,v,nitro,pts,x:p[0],y:p[1]}});
+      comida=d.comida.map(([x,y,v,c])=>({x,y,v,c}));
+      eu=cobras.find(s=>s.id===d.eu);
+      if(d.pontos>pontos)somComida();
+      pontos=d.pontos;
+      const novos=d.abates-abatesAntes;abatesAntes=abates=d.abates;
+      if(novos>0&&!dados.infinito){ganhas+=25*novos;dados.moedas+=25*novos;salvar()}
+      if(pontos>dados.recorde){dados.recorde=pontos;salvar()}
+      if(!online){online=rodando=true;mostrar('hud');adm.classList.remove('oculto')}
+    }else if(d.t==='fim'){
+      rodando=false;sairOnline();
+      $('resultado').innerHTML=`Pontos: <b>${d.pontos}</b><br>Eliminados: ${d.abates}`;mostrar('fim');
+    }else if(d.t==='aviso'){const a=el('p',{textContent:d.m},painel);setTimeout(()=>a.remove(),2000)}
+  };
+  pontos=abates=ganhas=0;
+};
+setInterval(()=>{if(online)manda({t:'ir',a:alvo,n:nitroOn})},50);
+$('sair').addEventListener('click',sairOnline);
+for(const i of['jogar','denovo'])$(i).addEventListener('click',sairOnline,true);
+</script>
+</body>
+</html>
